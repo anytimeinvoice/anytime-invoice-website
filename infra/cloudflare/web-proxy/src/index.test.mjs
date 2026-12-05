@@ -20,11 +20,12 @@ async function run(url, { env = { ORIGIN_URL: ORIGIN }, headers = {}, reply } = 
   }
 }
 
-test('builds target URL on origin and sets forwarded headers', async () => {
-  const { seen } = await run('https://anytimeinvoice.com.au/features.html?x=1');
+test('builds target URL on origin, sets forwarded headers and HSTS', async () => {
+  const { res, seen } = await run('https://anytimeinvoice.com.au/features.html?x=1');
   assert.equal(seen.url, `${ORIGIN}/features.html?x=1`);
   assert.equal(seen.headers.get('x-forwarded-host'), 'anytimeinvoice.com.au');
   assert.equal(seen.headers.get('x-forwarded-proto'), 'https');
+  assert.equal(res.headers.get('strict-transport-security'), 'max-age=63072000');
 });
 
 test('protocol-relative path cannot change the origin host', async () => {
@@ -39,6 +40,7 @@ test('redirects non-canonical host to CANONICAL_HOST preserving path and query',
   assert.equal(seen, undefined);
   assert.equal(res.status, 301);
   assert.equal(res.headers.get('location'), 'https://anytimeinvoice.com.au/pricing.html?utm=1');
+  assert.equal(res.headers.get('strict-transport-security'), 'max-age=63072000');
 });
 
 test('forwards when request host matches CANONICAL_HOST', async () => {
