@@ -1,0 +1,15 @@
+.git
+.github
+.claude
+.codegraph
+.code-review-graph
+.remember
+.vercel
+.DS_Store
+.env*
+docs
+infra/cloud-run
+infra/cloudflare
+Dockerfile
+README.md
+vercel.json
