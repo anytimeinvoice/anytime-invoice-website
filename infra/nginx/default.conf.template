@@ -1,9 +1,19 @@
+map $http_x_forwarded_host $robots_tag {
+  "" "noindex, nofollow";
+  default "";
+}
+
 server {
   listen ${PORT};
   server_name _;
 
   server_tokens off;
   absolute_redirect off;
+
+  gzip on;
+  gzip_vary on;
+  gzip_min_length 256;
+  gzip_types text/plain text/css application/javascript application/xml image/svg+xml;
 
   root /usr/share/nginx/html;
   index index.html;
@@ -13,6 +23,7 @@ server {
   add_header X-Frame-Options "DENY" always;
   add_header Referrer-Policy "strict-origin-when-cross-origin" always;
   add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+  add_header X-Robots-Tag $robots_tag always;
 
   if ($request_uri = /index.html) {
     return 301 /;
@@ -32,9 +43,17 @@ server {
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+    add_header X-Robots-Tag $robots_tag always;
   }
 
   location / {
+    add_header Cache-Control "public, max-age=300" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+    add_header X-Robots-Tag $robots_tag always;
     try_files $uri $uri/ =404;
   }
 }

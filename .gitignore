@@ -1,2 +1,6 @@
-.vercel
+.DS_Store
 .env*
+.claude/
+.codegraph/
+.code-review-graph/
+.remember/
