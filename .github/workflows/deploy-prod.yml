@@ -10,7 +10,18 @@ name: Deploy Prod
 # proxy in infra/cloudflare/web-proxy.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      min_instances:
+        description: 'Cloud Run min-instances (auto = vars.GCP_MIN_INSTANCES, else 0)'
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
+          - '0'
+          - '1'
+          - '2'
 
 jobs:
   guard:
@@ -107,7 +118,7 @@ jobs:
           GCP_PROJECT: ${{ vars.GCP_PROJECT_ID || 'anytime-invoice' }}
           REGION: ${{ vars.GCP_REGION || 'australia-southeast1' }}
           SERVICE_NAME: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'anytime-invoice-website' }}
-          MIN_INSTANCES: "0"
+          MIN_INSTANCES: ${{ inputs.min_instances != 'auto' && inputs.min_instances || vars.GCP_MIN_INSTANCES || '0' }}
           IMAGE_URI: ${{ vars.GCP_REGION || 'australia-southeast1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID || 'anytime-invoice' }}/web/anytime-invoice-website:${{ steps.image.outputs.sha }}
         run: |
           set -euo pipefail
