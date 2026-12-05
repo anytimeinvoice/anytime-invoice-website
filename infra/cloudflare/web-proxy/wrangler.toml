@@ -1,0 +1,25 @@
+name = "anytime-invoice-website-proxy"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+# ORIGIN_URL is the Cloud Run service URL and is passed at deploy time:
+#   npx wrangler deploy --env prod --var ORIGIN_URL:https://<service>-<hash>-ts.a.run.app
+# Remove any pre-existing DNS records for these hostnames in Cloudflare first so
+# Custom Domains can attach cleanly.
+
+[env.preview]
+name = "anytime-invoice-website-proxy-preview"
+routes = [
+  { pattern = "website-preview.anytimeinvoice.com", custom_domain = true },
+]
+
+[env.prod]
+name = "anytime-invoice-website-proxy-prod"
+vars = { CANONICAL_HOST = "anytimeinvoice.com.au" }
+routes = [
+  { pattern = "anytimeinvoice.com.au", custom_domain = true },
+  { pattern = "www.anytimeinvoice.com.au", custom_domain = true },
+  { pattern = "anytimeinvoice.com", custom_domain = true },
+  { pattern = "www.anytimeinvoice.com", custom_domain = true },
+]

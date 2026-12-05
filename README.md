@@ -21,8 +21,24 @@ the interim public marketing site while the full headless-CMS build
 
 ## Deploy
 
-Static site, zero-config on Vercel. `vercel --prod` from this directory,
-or connect the repo in the Vercel dashboard.
+Static site packaged in an `nginx:1.27-alpine` container (`Dockerfile`) and
+deployed to Google Cloud Run (`australia-southeast1`), fronted by the
+Cloudflare Worker proxy in `infra/cloudflare/web-proxy` (matching the
+`anytime-invoice` app architecture):
+
+- **Non-prod (`dev` branch)**: `.github/workflows/deploy-non-prod.yml` deploys
+  `anytime-invoice-website-preview` in GCP project `anytime-invoice-nonprod`,
+  fronted at `https://website-preview.anytimeinvoice.com`.
+- **Prod (`master` / semver tag, human-dispatched)**: `.github/workflows/deploy-prod.yml`
+  deploys `anytime-invoice-website` in GCP project `anytime-invoice`, fronted
+  at `https://anytimeinvoice.com.au` (with `www.anytimeinvoice.com.au`,
+  `anytimeinvoice.com`, and `www.anytimeinvoice.com` 301-redirecting to it).
+
+Worker unit tests:
+
+```bash
+node --test infra/cloudflare/web-proxy/src/index.test.mjs
+```
 
 ## Retiring this site
 
