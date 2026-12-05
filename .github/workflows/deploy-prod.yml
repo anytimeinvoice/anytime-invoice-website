@@ -107,6 +107,7 @@ jobs:
           GCP_PROJECT: ${{ vars.GCP_PROJECT_ID || 'anytime-invoice' }}
           REGION: ${{ vars.GCP_REGION || 'australia-southeast1' }}
           SERVICE_NAME: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'anytime-invoice-website' }}
+          MIN_INSTANCES: "1"
           IMAGE_URI: ${{ vars.GCP_REGION || 'australia-southeast1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID || 'anytime-invoice' }}/web/anytime-invoice-website:${{ steps.image.outputs.sha }}
         run: |
           set -euo pipefail

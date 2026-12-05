@@ -1,8 +1,0 @@
-{
-  "pluginVersion": "0.2.0",
-  "commands": {
-    "typecheck": "TODO: set command",
-    "build": "TODO: set command",
-    "test": "TODO: set command"
-  }
-}

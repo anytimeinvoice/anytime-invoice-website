@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, master]
+  push:
+    branches: [dev, master]
+
+jobs:
+  worker-tests:
+    name: Cloudflare Worker unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test infra/cloudflare/web-proxy/src/index.test.mjs
+
+  container-smoke:
+    name: Docker build & nginx smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t anytime-invoice-website:ci .
+      - name: Smoke test endpoints and headers
+        run: |
+          CID=$(docker run -d -p 18080:8080 anytime-invoice-website:ci)
+          trap "docker rm -f $CID >/dev/null 2>&1" EXIT
+          sleep 1
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/_health)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/index.html)" = "301"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/missing)" = "404"
+          curl -sI http://127.0.0.1:18080/ | grep -qi "x-robots-tag: noindex, nofollow"
+          if curl -sI -H "X-Forwarded-Host: anytimeinvoice.com.au" http://127.0.0.1:18080/ | grep -qi "x-robots-tag:"; then
+            echo "::error::X-Robots-Tag must not be sent when proxied via X-Forwarded-Host"
+            exit 1
+          fi
