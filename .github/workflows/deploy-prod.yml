@@ -120,12 +120,12 @@ jobs:
 
       - name: Verify Cloud Run service health
         run: |
-          CODE=$(curl -s -o /dev/null -w "%{http_code}" "${{ steps.cloud-run.outputs.url }}/healthz")
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" "${{ steps.cloud-run.outputs.url }}/_health")
           if [ "$CODE" != "200" ]; then
-            echo "::error::Cloud Run /healthz returned HTTP $CODE"
+            echo "::error::Cloud Run /_health returned HTTP $CODE"
             exit 1
           fi
-          echo "Cloud Run healthz OK (200): ${{ steps.cloud-run.outputs.url }}"
+          echo "Cloud Run health OK (200): ${{ steps.cloud-run.outputs.url }}"
 
       - name: Verify production is live
         run: |
