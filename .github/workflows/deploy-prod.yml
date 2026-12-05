@@ -3,16 +3,11 @@ name: Deploy Prod
 # Production deploy for the marketing site — from `master` or a semver
 # release tag reachable from master, always HUMAN-dispatched (mirrors the
 # app repo's ADR-0006 human-gate). Agents may prepare the dev -> master
-# release PR but must never dispatch this workflow. No DB, no workers, no
-# separate promote-from-preview step: this is a static site with no build
-# step, so a fresh `vercel deploy --prod` rebuild is cheap and
-# side-effect-free — unlike the app repo, there's no reason to promote an
-# already-built preview instead of just rebuilding.
+# release PR but must never dispatch this workflow.
 #
-# `vercel deploy --prod` aliases to whichever domains are configured as this
-# project's Production target (www.anytimeinvoice.com/.com.au and the apex
-# domains) — none are pinned to a git branch, so no explicit `vercel alias`
-# step is needed here.
+# Deploys a static nginx container to GCP Cloud Run (anytime-invoice-website in
+# anytime-invoice, australia-southeast1), fronted by the Cloudflare Worker
+# proxy in infra/cloudflare/web-proxy.
 
 on:
   workflow_dispatch: {}
@@ -49,32 +44,99 @@ jobs:
           fi
 
   deploy:
-    name: Deploy to production
+    name: Deploy to Cloud Run (production)
     runs-on: ubuntu-latest
     needs: guard
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     environment: Production
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Deploy to Vercel (production)
+      - name: Check GCP auth mode
+        id: gcp-config
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: team_uR3MOby3IAOOdmZCWSaP0eFg
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
         run: |
-          npx vercel deploy --prod --yes --token="$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" --project anytime-invoice-website
+          if [ -n "$GCP_WORKLOAD_IDENTITY_PROVIDER" ]; then
+            echo "has_wif=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_wif=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        if: steps.gcp-config.outputs.has_wif == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Authenticate to Google Cloud (Service Account Key fallback)
+        if: steps.gcp-config.outputs.has_wif != 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push image to Artifact Registry
+        id: image
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT_ID || 'anytime-invoice' }}
+          REGION: ${{ vars.GCP_REGION || 'australia-southeast1' }}
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          GAR_IMAGE="${REGION}-docker.pkg.dev/${GCP_PROJECT}/web/anytime-invoice-website"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build --platform linux/amd64 \
+            -t "${GAR_IMAGE}:${SHA}" \
+            -t "${GAR_IMAGE}:prod" \
+            .
+          docker push "${GAR_IMAGE}:${SHA}"
+          docker push "${GAR_IMAGE}:prod"
+
+      - name: Deploy to Cloud Run (production)
+        id: cloud-run
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT_ID || 'anytime-invoice' }}
+          REGION: ${{ vars.GCP_REGION || 'australia-southeast1' }}
+          SERVICE_NAME: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'anytime-invoice-website' }}
+          IMAGE_URI: ${{ vars.GCP_REGION || 'australia-southeast1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID || 'anytime-invoice' }}/web/anytime-invoice-website:${{ steps.image.outputs.sha }}
+        run: |
+          set -euo pipefail
+          bash infra/cloud-run/deploy.sh
+          URL=$(gcloud run services describe "$SERVICE_NAME" \
+            --project "$GCP_PROJECT" \
+            --region "$REGION" \
+            --format='value(status.url)' \
+            --quiet)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Cloud Run service health
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" "${{ steps.cloud-run.outputs.url }}/healthz")
+          if [ "$CODE" != "200" ]; then
+            echo "::error::Cloud Run /healthz returned HTTP $CODE"
+            exit 1
+          fi
+          echo "Cloud Run healthz OK (200): ${{ steps.cloud-run.outputs.url }}"
 
       - name: Verify production is live
         run: |
           for i in $(seq 1 12); do
-            CODE=$(curl -sL -o /dev/null -w "%{http_code}" https://www.anytimeinvoice.com/)
+            CODE=$(curl -sL -o /dev/null -w "%{http_code}" https://anytimeinvoice.com.au/)
             if [ "$CODE" = "200" ]; then
-              echo "www.anytimeinvoice.com is live (200)"
+              echo "anytimeinvoice.com.au is live (200)"
               exit 0
             fi
             echo "Got HTTP $CODE — retry $i/12 in 10s…"
             sleep 10
           done
-          echo "::error::www.anytimeinvoice.com did not return 200 within the timeout."
+          echo "::error::anytimeinvoice.com.au did not return 200 within the timeout."
           exit 1
